@@ -16,28 +16,57 @@ jobs:
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
 
-      - name: Install Theos dependencies
+      - name: Install dependencies
         run: |
           brew update
-          brew install perl make dpkg ldid
+          brew install make perl dpkg ldid
 
       - name: Setup Theos
         run: |
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
-      - name: Check packaging tools
+      - name: Check project files
         run: |
-          ls -la "$HOME/theos/bin"
-          find "$HOME/theos" -name dm.pl
+          echo "===== Project ====="
+          pwd
+          find . -maxdepth 3 -type f -print
+
+          echo "===== Required files ====="
+          test -f Makefile
+          test -f control
+          test -f Sources/Tweak.xm
+          test -f Sources/GlassMenu.h
+          test -f Sources/GlassMenu.mm
+
+      - name: Check Theos
+        run: |
+          echo "THEOS=$THEOS"
+          test -f "$THEOS/makefiles/common.mk"
+          find "$THEOS" -name dm.pl
+
+      - name: Clean
+        run: |
+          make clean
 
       - name: Build
         run: |
-          make clean
           make package FINALPACKAGE=1
 
+      - name: Check build output
+        if: success()
+        run: |
+          echo "===== Packages ====="
+          find packages -maxdepth 2 -type f -print
+          echo "===== dylib ====="
+          find .theos -name "*.dylib" -print
+
       - name: Upload artifacts
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: YWP-AccountManager
-          path: packages/*
+          path: |
+            packages/*.deb
+            .theos/obj/arm64/*.dylib
+          if-no-files-found: error
