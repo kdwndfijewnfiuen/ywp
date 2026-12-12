@@ -1,28 +1,163 @@
+
 #import "GlassMenu.h"
-#import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
+
 @interface YWPGlassMenu ()
-@property(nonatomic,strong) UIButton *launcher;
-@property(nonatomic,strong) UIView *panel;
-@property(nonatomic,assign) BOOL opened;
+@property (nonatomic, strong) UIButton *launcher;
+@property (nonatomic, strong) UIView *panel;
+@property (nonatomic, assign) BOOL isOpen;
 @end
+
 @implementation YWPGlassMenu
-+ (instancetype)shared { static YWPGlassMenu *v; static dispatch_once_t t; dispatch_once(&t,^{v=[self new];}); return v; }
-+ (void)installIfNeeded { YWPGlassMenu *m=[self shared]; UIWindow *w=UIApplication.sharedApplication.keyWindow; if(!w || m.launcher.superview) return; [m buildOn:w]; }
-- (void)buildOn:(UIWindow *)w {
- self.launcher=[UIButton buttonWithType:UIButtonTypeSystem]; self.launcher.frame=CGRectMake(18,180,54,54); self.launcher.layer.cornerRadius=27; self.launcher.backgroundColor=[UIColor colorWithWhite:1 alpha:.22]; self.launcher.layer.borderWidth=1; self.launcher.layer.borderColor=[UIColor colorWithWhite:1 alpha:.4].CGColor; [self.launcher setTitle:@"Y" forState:UIControlStateNormal]; self.launcher.titleLabel.font=[UIFont boldSystemFontOfSize:23]; [self.launcher addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside]; [w addSubview:self.launcher];
- CGFloat width=MIN(w.bounds.size.width-36,340); self.panel=[[UIView alloc]initWithFrame:CGRectMake(18,245,width,280)]; self.panel.hidden=YES; self.panel.alpha=0; self.panel.layer.cornerRadius=25; self.panel.clipsToBounds=YES;
- UIVisualEffectView *glass;
- if(@available(iOS 26.0,*)) glass=[[UIVisualEffectView alloc]initWithEffect:[[UIGlassEffect alloc]init]];
- else glass=[[UIVisualEffectView alloc]initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterial]];
- glass.frame=self.panel.bounds; glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight; [self.panel addSubview:glass]; [w addSubview:self.panel];
- UILabel *title=[[UILabel alloc]initWithFrame:CGRectMake(18,14,width-70,32)]; title.text=@"YWP Account Manager"; title.font=[UIFont boldSystemFontOfSize:19]; [self.panel addSubview:title];
- UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem]; x.frame=CGRectMake(width-48,8,40,40); [x setTitle:@"×" forState:UIControlStateNormal]; x.titleLabel.font=[UIFont systemFontOfSize:27]; [x addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside]; [self.panel addSubview:x];
- [self row:@"アカウント一覧" detail:@"アカウント管理メニュー" y:65];
- [self row:@"アカウント切り替え" detail:@"公式ログイン画面を利用" y:130];
- [self row:@"ログアウト" detail:@"公式ログアウト画面を利用" y:195];
+
++ (instancetype)shared {
+    static YWPGlassMenu *instance;
+    static dispatch_once_t onceToken;
+
+    dispatch_once(&onceToken, ^{
+        instance = [[YWPGlassMenu alloc] init];
+    });
+
+    return instance;
 }
-- (void)row:(NSString *)name detail:(NSString *)detail y:(CGFloat)y {
- UILabel *l=[[UILabel alloc]initWithFrame:CGRectMake(14,y, self.panel.bounds.size.width-28,55)]; l.autoresizingMask=UIViewAutoresizingFlexibleWidth; l.numberOfLines=2; l.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]; l.text=[NSString stringWithFormat:@"%@\n%@",name,detail]; l.backgroundColor=[UIColor colorWithWhite:1 alpha:.13]; l.layer.cornerRadius=14; l.clipsToBounds=YES; l.textAlignment=NSTextAlignmentCenter; [self.panel addSubview:l];
+
++ (void)installIfNeeded {
+    YWPGlassMenu *m = [self shared];
+
+    UIWindow *w = nil;
+
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive) {
+            continue;
+        }
+
+        if (![scene isKindOfClass:[UIWindowScene class]]) {
+            continue;
+        }
+
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+
+        for (UIWindow *window in windowScene.windows) {
+            if (window.isKeyWindow) {
+                w = window;
+                break;
+            }
+        }
+
+        if (w) break;
+    }
+
+    if (!w || m.launcher.superview) return;
+
+    [m buildOn:w];
 }
-- (void)toggle { self.opened=!self.opened; self.panel.hidden=NO; [UIView animateWithDuration:.18 animations:^{ self.panel.alpha=self.opened?1:0; self.launcher.transform=self.opened?CGAffineTransformMakeRotation((CGFloat)M_PI_4):CGAffineTransformIdentity; } completion:^(__unused BOOL done){self.panel.hidden=!self.opened;}]; }
+
+- (void)buildOn:(UIWindow *)window {
+    CGFloat width = window.bounds.size.width;
+
+    self.launcher = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.launcher.frame = CGRectMake(18, 180, 54, 54);
+    self.launcher.layer.cornerRadius = 27;
+    self.launcher.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.88];
+    self.launcher.layer.borderWidth = 1;
+    self.launcher.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
+
+    [self.launcher setTitle:@"Y" forState:UIControlStateNormal];
+    [self.launcher setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    self.launcher.titleLabel.font = [UIFont boldSystemFontOfSize:24];
+
+    [self.launcher addTarget:self
+                      action:@selector(toggleMenu)
+            forControlEvents:UIControlEventTouchUpInside];
+
+    [window addSubview:self.launcher];
+
+    self.panel = [[UIView alloc] initWithFrame:CGRectMake(
+        (width - 300) / 2,
+        150,
+        300,
+        330
+    )];
+
+    self.panel.layer.cornerRadius = 25;
+    self.panel.clipsToBounds = YES;
+    self.panel.hidden = YES;
+
+    if (@available(iOS 26.0, *)) {
+        UIGlassEffect *effect = [[UIGlassEffect alloc] init];
+        UIVisualEffectView *glass =
+            [[UIVisualEffectView alloc] initWithEffect:effect];
+
+        glass.frame = self.panel.bounds;
+        glass.autoresizingMask =
+            UIViewAutoresizingFlexibleWidth |
+            UIViewAutoresizingFlexibleHeight;
+
+        [self.panel addSubview:glass];
+    } else {
+        UIBlurEffect *effect =
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+
+        UIVisualEffectView *blur =
+            [[UIVisualEffectView alloc] initWithEffect:effect];
+
+        blur.frame = self.panel.bounds;
+        blur.autoresizingMask =
+            UIViewAutoresizingFlexibleWidth |
+            UIViewAutoresizingFlexibleHeight;
+
+        [self.panel addSubview:blur];
+    }
+
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, 18, 260, 35)];
+    title.text = @"YWP Account Manager";
+    title.textColor = UIColor.whiteColor;
+    title.font = [UIFont boldSystemFontOfSize:19];
+
+    [self.panel addSubview:title];
+
+    [self addMenuRow:@"アカウント一覧" y:75];
+    [self addMenuRow:@"アカウント切り替え" y:135];
+    [self addMenuRow:@"ログアウト" y:195];
+
+    UILabel *footer = [[UILabel alloc] initWithFrame:CGRectMake(20, 275, 260, 25)];
+    footer.text = @"Account Manager";
+    footer.textColor = [UIColor colorWithWhite:1 alpha:0.55];
+    footer.font = [UIFont systemFontOfSize:12];
+    footer.textAlignment = NSTextAlignmentCenter;
+
+    [self.panel addSubview:footer];
+
+    [window addSubview:self.panel];
+}
+
+- (void)addMenuRow:(NSString *)text y:(CGFloat)y {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+
+    button.frame = CGRectMake(15, y, 270, 48);
+    button.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    button.layer.cornerRadius = 13;
+
+    [button setTitle:text forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+
+    button.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+
+    [self.panel addSubview:button];
+}
+
+- (void)toggleMenu {
+    self.isOpen = !self.isOpen;
+
+    self.panel.hidden = !self.isOpen;
+
+    [UIView animateWithDuration:0.22 animations:^{
+        self.launcher.transform = self.isOpen
+            ? CGAffineTransformMakeRotation((CGFloat)M_PI_4)
+            : CGAffineTransformIdentity;
+
+        self.panel.alpha = self.isOpen ? 1.0 : 0.0;
+    }];
+}
+
 @end
