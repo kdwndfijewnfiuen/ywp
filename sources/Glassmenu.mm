@@ -9,16 +9,9 @@
 @property (nonatomic, strong) UIButton *launcher;
 @property (nonatomic, strong) UIView *panel;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) NSMutableArray *accounts;
+@property (nonatomic, assign) NSInteger selectedSlot;
 @property (nonatomic, assign) BOOL isOpen;
-
-- (NSString *)cudDirectory;
-- (BOOL)hasCudFile:(NSString *)name;
-- (NSString *)cudStatusText;
-- (void)refreshFileStatus;
-- (void)deleteCudFiles;
-- (void)logout;
-- (void)closeGame;
-- (void)toggleMenu;
 
 @end
 
@@ -32,6 +25,7 @@
 
     dispatch_once(&onceToken, ^{
         instance = [[YWPGlassMenu alloc] init];
+        [instance loadAccounts];
     });
 
     return instance;
@@ -45,17 +39,15 @@
     UIWindow *window = nil;
 
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (scene.activationState != UISceneActivationStateForegroundActive) {
+        if (scene.activationState != UISceneActivationStateForegroundActive)
             continue;
-        }
 
-        if (![scene isKindOfClass:[UIWindowScene class]]) {
+        if (![scene isKindOfClass:[UIWindowScene class]])
             continue;
-        }
 
-        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        UIWindowScene *ws = (UIWindowScene *)scene;
 
-        for (UIWindow *candidate in windowScene.windows) {
+        for (UIWindow *candidate in ws.windows) {
             if (candidate.isKeyWindow) {
                 window = candidate;
                 break;
@@ -70,37 +62,52 @@
     [m buildOn:window];
 }
 
-#pragma mark - CUD File Check
+#pragma mark - Account Storage
 
-- (NSString *)cudDirectory {
-    return [NSHomeDirectory()
-        stringByAppendingPathComponent:
-        @"Library/Private Documents/ywp_cud"];
+- (void)loadAccounts {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+
+    NSArray *saved = [defaults arrayForKey:@"YWPAccountSlots"];
+
+    if (saved.count == 3) {
+        self.accounts = [saved mutableCopy];
+    } else {
+        self.accounts = [NSMutableArray array];
+
+        for (NSInteger i = 0; i < 3; i++) {
+            [self.accounts addObject:@{
+                @"name": @"",
+                @"registered": @NO
+            }];
+        }
+    }
+
+    NSInteger selected =
+        [defaults integerForKey:@"YWPSelectedSlot"];
+
+    self.selectedSlot = MAX(0, MIN(selected, 2));
 }
 
-- (BOOL)hasCudFile:(NSString *)name {
-    NSString *path = [[self cudDirectory]
-        stringByAppendingPathComponent:name];
+- (void)saveAccounts {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
 
-    return [[NSFileManager defaultManager]
-        fileExistsAtPath:path];
+    [defaults setObject:self.accounts
+                 forKey:@"YWPAccountSlots"];
+
+    [defaults setInteger:self.selectedSlot
+                  forKey:@"YWPSelectedSlot"];
+
+    [defaults synchronize];
 }
 
-- (NSString *)cudStatusText {
-    BOOL file00 = [self hasCudFile:@"data00.cud"];
-    BOOL file01 = [self hasCudFile:@"data01.cud"];
-
-    NSString *status00 = file00 ? @"あり" : @"なし";
-    NSString *status01 = file01 ? @"あり" : @"なし";
-
-    return [NSString stringWithFormat:
-        @"data00.cud: %@  /  data01.cud: %@",
-        status00,
-        status01];
+- (NSDictionary *)accountAt:(NSInteger)index {
+    if (index < 0 || index >= 3) return nil;
+    return self.accounts[index];
 }
 
-- (void)refreshFileStatus {
-    self.statusLabel.text = [self cudStatusText];
+- (BOOL)isRegistered:(NSInteger)index {
+    NSDictionary *account = [self accountAt:index];
+    return [account[@"registered"] boolValue];
 }
 
 #pragma mark - UI
@@ -110,24 +117,15 @@
     CGFloat width = window.bounds.size.width;
     CGFloat panelWidth = MIN(width - 36, 340);
 
-    // Floating launcher
-
     self.launcher = [UIButton buttonWithType:UIButtonTypeSystem];
-
     self.launcher.frame = CGRectMake(18, 180, 56, 56);
     self.launcher.layer.cornerRadius = 28;
-
     self.launcher.backgroundColor =
         [UIColor colorWithRed:0.12 green:0.15 blue:0.22 alpha:0.96];
 
     self.launcher.layer.borderWidth = 1;
     self.launcher.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.25].CGColor;
-
-    self.launcher.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.launcher.layer.shadowOpacity = 0.3;
-    self.launcher.layer.shadowRadius = 12;
-    self.launcher.layer.shadowOffset = CGSizeMake(0, 5);
 
     [self.launcher setTitle:@"Y" forState:UIControlStateNormal];
     [self.launcher setTitleColor:UIColor.whiteColor
@@ -142,10 +140,8 @@
 
     [window addSubview:self.launcher];
 
-    // Main panel
-
     self.panel = [[UIView alloc] initWithFrame:
-        CGRectMake((width - panelWidth) / 2, 0, panelWidth, 350)];
+        CGRectMake((width - panelWidth) / 2, 0, panelWidth, 430)];
 
     self.panel.center = CGPointMake(
         width / 2,
@@ -153,29 +149,22 @@
     );
 
     self.panel.backgroundColor =
-        [UIColor colorWithWhite:0.07 alpha:0.92];
+        [UIColor colorWithWhite:0.07 alpha:0.96];
 
     self.panel.layer.cornerRadius = 25;
     self.panel.layer.borderWidth = 1;
     self.panel.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.18].CGColor;
 
-    self.panel.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.panel.layer.shadowOpacity = 0.35;
-    self.panel.layer.shadowRadius = 22;
-    self.panel.layer.shadowOffset = CGSizeMake(0, 10);
-
     self.panel.clipsToBounds = YES;
     self.panel.hidden = YES;
     self.panel.alpha = 0;
 
-    // Dark blur
-
-    UIBlurEffect *blurEffect =
+    UIBlurEffect *effect =
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
 
     UIVisualEffectView *blur =
-        [[UIVisualEffectView alloc] initWithEffect:blurEffect];
+        [[UIVisualEffectView alloc] initWithEffect:effect];
 
     blur.frame = self.panel.bounds;
     blur.autoresizingMask =
@@ -184,9 +173,8 @@
 
     [self.panel addSubview:blur];
 
-    // Overlay
-
-    UIView *overlay = [[UIView alloc] initWithFrame:self.panel.bounds];
+    UIView *overlay =
+        [[UIView alloc] initWithFrame:self.panel.bounds];
 
     overlay.backgroundColor =
         [UIColor colorWithWhite:0 alpha:0.35];
@@ -197,10 +185,8 @@
 
     [self.panel addSubview:overlay];
 
-    // Title
-
-    UILabel *title = [[UILabel alloc] initWithFrame:
-        CGRectMake(20, 22, panelWidth - 75, 32)];
+    UILabel *title =
+        [[UILabel alloc] initWithFrame:CGRectMake(20, 20, panelWidth - 70, 35)];
 
     title.text = @"YWP Account Manager";
     title.textColor = UIColor.whiteColor;
@@ -208,18 +194,14 @@
 
     [self.panel addSubview:title];
 
-    // Close button
-
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-
     close.frame = CGRectMake(panelWidth - 48, 17, 34, 34);
 
     [close setTitle:@"×" forState:UIControlStateNormal];
     [close setTitleColor:UIColor.whiteColor
                 forState:UIControlStateNormal];
 
-    close.titleLabel.font =
-        [UIFont systemFontOfSize:27 weight:UIFontWeightLight];
+    close.titleLabel.font = [UIFont systemFontOfSize:27];
 
     [close addTarget:self
               action:@selector(toggleMenu)
@@ -227,95 +209,335 @@
 
     [self.panel addSubview:close];
 
-    // Divider
-
-    UIView *divider = [[UIView alloc] initWithFrame:
-        CGRectMake(20, 67, panelWidth - 40, 1)];
+    UIView *divider =
+        [[UIView alloc] initWithFrame:CGRectMake(20, 65, panelWidth - 40, 1)];
 
     divider.backgroundColor =
         [UIColor colorWithWhite:1 alpha:0.15];
 
     [self.panel addSubview:divider];
 
-    // Menu rows
+    for (NSInteger i = 0; i < 3; i++) {
+        [self addAccountRow:i y:82];
+    }
 
-    [self addMenuRow:@"アカウント一覧"
-                   y:90
-              action:nil];
+    UIButton *logout = [UIButton buttonWithType:UIButtonTypeSystem];
 
-    [self addMenuRow:@"アカウント切り替え"
-                   y:153
-              action:@selector(closeGame)];
+    logout.frame = CGRectMake(18, 285, panelWidth - 36, 45);
+    logout.backgroundColor =
+        [UIColor colorWithRed:0.75 green:0.15 blue:0.18 alpha:0.25];
 
-    [self addMenuRow:@"ログアウト"
-                   y:216
-              action:@selector(logout)];
+    logout.layer.cornerRadius = 13;
 
-    // File status
+    [logout setTitle:@"ログアウト"
+            forState:UIControlStateNormal];
 
-    self.statusLabel = [[UILabel alloc] initWithFrame:
-        CGRectMake(12, 275, panelWidth - 24, 25)];
+    [logout setTitleColor:UIColor.whiteColor
+                 forState:UIControlStateNormal];
+
+    [logout addTarget:self
+               action:@selector(logout)
+     forControlEvents:UIControlEventTouchUpInside];
+
+    [self.panel addSubview:logout];
+
+    self.statusLabel =
+        [[UILabel alloc] initWithFrame:CGRectMake(15, 350, panelWidth - 30, 40)];
 
     self.statusLabel.textColor =
-        [UIColor colorWithWhite:1 alpha:0.75];
+        [UIColor colorWithWhite:1 alpha:0.65];
 
     self.statusLabel.font =
-        [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+        [UIFont systemFontOfSize:11];
 
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
-    self.statusLabel.adjustsFontSizeToFitWidth = YES;
-    self.statusLabel.minimumScaleFactor = 0.75;
+    self.statusLabel.numberOfLines = 2;
 
     [self.panel addSubview:self.statusLabel];
 
     [window addSubview:self.panel];
 
-    [self refreshFileStatus];
+    [self refreshUI];
 }
 
-- (void)addMenuRow:(NSString *)text
-                 y:(CGFloat)y
-            action:(SEL)action {
+#pragma mark - Account Rows
+
+- (void)addAccountRow:(NSInteger)index y:(CGFloat)y {
 
     CGFloat width = self.panel.bounds.size.width;
 
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
 
-    button.frame = CGRectMake(18, y, width - 36, 48);
+    button.frame = CGRectMake(18, y, width - 36, 55);
+    button.layer.cornerRadius = 13;
+    button.tag = index;
 
     button.backgroundColor =
         [UIColor colorWithWhite:1 alpha:0.09];
 
-    button.layer.cornerRadius = 13;
     button.layer.borderWidth = 1;
-
     button.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.08].CGColor;
 
-    [button setTitle:text forState:UIControlStateNormal];
+    button.contentHorizontalAlignment =
+        UIControlContentHorizontalAlignmentLeft;
+
+    button.titleEdgeInsets = UIEdgeInsetsMake(0, 15, 0, 0);
 
     [button setTitleColor:UIColor.whiteColor
                  forState:UIControlStateNormal];
 
     button.titleLabel.font =
-        [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
 
-    if (action) {
-        [button addTarget:self
-                   action:action
-         forControlEvents:UIControlEventTouchUpInside];
-    }
+    [button addTarget:self
+               action:@selector(accountPressed:)
+     forControlEvents:UIControlEventTouchUpInside];
 
     [self.panel addSubview:button];
 }
 
-#pragma mark - Menu Animation
+- (void)refreshUI {
+
+    if (!self.panel) return;
+
+    for (UIView *view in self.panel.subviews) {
+
+        if (![view isKindOfClass:[UIButton class]])
+            continue;
+
+        UIButton *button = (UIButton *)view;
+
+        if (button.tag < 0 || button.tag > 2)
+            continue;
+
+        if (button.frame.size.height != 55)
+            continue;
+
+        NSInteger index = button.tag;
+
+        NSDictionary *account = [self accountAt:index];
+
+        NSString *name = account[@"name"];
+        BOOL registered = [self isRegistered:index];
+
+        NSString *displayName =
+            registered ? name : @"未登録";
+
+        NSString *selected =
+            self.selectedSlot == index && registered ? @"  ● 選択中" : @"";
+
+        NSString *text = [NSString stringWithFormat:
+            @"  %ld. %@%@", (long)(index + 1), displayName, selected];
+
+        [button setTitle:text forState:UIControlStateNormal];
+
+        button.backgroundColor =
+            self.selectedSlot == index && registered
+            ? [UIColor colorWithRed:0.15 green:0.35 blue:0.55 alpha:0.65]
+            : [UIColor colorWithWhite:1 alpha:0.09];
+    }
+
+    self.statusLabel.text = [NSString stringWithFormat:
+        @"登録数: %lu / 3    選択中: %ld",
+        (unsigned long)[self registeredCount],
+        (long)(self.selectedSlot + 1)];
+}
+
+- (NSInteger)registeredCount {
+
+    NSInteger count = 0;
+
+    for (NSInteger i = 0; i < 3; i++) {
+        if ([self isRegistered:i]) count++;
+    }
+
+    return count;
+}
+
+#pragma mark - Account Actions
+
+- (void)accountPressed:(UIButton *)sender {
+
+    NSInteger index = sender.tag;
+
+    if (![self isRegistered:index]) {
+        [self showNamePrompt:index];
+        return;
+    }
+
+    UIAlertController *alert =
+        [UIAlertController alertControllerWithTitle:
+            self.accounts[index][@"name"]
+        message:@"アカウント操作"
+        preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"このスロットを選択"
+                                 style:UIAlertActionStyleDefault
+                               handler:^(__unused UIAlertAction *action) {
+
+        self.selectedSlot = index;
+        [self saveAccounts];
+        [self refreshUI];
+
+        [self showMessage:
+            @"スロットを選択しました。ゲーム公式の認証画面からログインしてください。"];
+    }]];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"名前を変更"
+                                 style:UIAlertActionStyleDefault
+                               handler:^(__unused UIAlertAction *action) {
+        [self showNamePrompt:index];
+    }]];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"登録を削除"
+                                 style:UIAlertActionStyleDestructive
+                               handler:^(__unused UIAlertAction *action) {
+
+        self.accounts[index] = @{
+            @"name": @"",
+            @"registered": @NO
+        };
+
+        if (self.selectedSlot == index) {
+            self.selectedSlot = 0;
+        }
+
+        [self saveAccounts];
+        [self refreshUI];
+    }]];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"キャンセル"
+                                 style:UIAlertActionStyleCancel
+                               handler:nil]];
+
+    [self presentAlert:alert];
+}
+
+- (void)showNamePrompt:(NSInteger)index {
+
+    UIAlertController *alert =
+        [UIAlertController alertControllerWithTitle:
+            [NSString stringWithFormat:@"アカウント %ld",
+             (long)(index + 1)]
+        message:@"アカウント名を入力してください"
+        preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+
+        field.placeholder = @"例：メインアカウント";
+
+        if ([self isRegistered:index]) {
+            field.text = self.accounts[index][@"name"];
+        }
+    }];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"保存"
+                                 style:UIAlertActionStyleDefault
+                               handler:^(__unused UIAlertAction *action) {
+
+        NSString *name =
+            [alert.textFields.firstObject.text
+                stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceAndNewlineCharacterSet];
+
+        if (name.length == 0) return;
+
+        self.accounts[index] = @{
+            @"name": name,
+            @"registered": @YES
+        };
+
+        self.selectedSlot = index;
+
+        [self saveAccounts];
+        [self refreshUI];
+    }]];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"キャンセル"
+                                 style:UIAlertActionStyleCancel
+                               handler:nil]];
+
+    [self presentAlert:alert];
+}
+
+#pragma mark - Alert
+
+- (void)presentAlert:(UIAlertController *)alert {
+
+    UIViewController *root =
+        self.launcher.window.rootViewController;
+
+    UIViewController *top = root;
+
+    while (top.presentedViewController) {
+        top = top.presentedViewController;
+    }
+
+    [top presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)showMessage:(NSString *)message {
+
+    UIAlertController *alert =
+        [UIAlertController alertControllerWithTitle:@"Account Manager"
+                                            message:message
+                                     preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"OK"
+                                 style:UIAlertActionStyleDefault
+                               handler:nil]];
+
+    [self presentAlert:alert];
+}
+
+#pragma mark - Logout
+
+- (NSString *)cudDirectory {
+
+    return [NSHomeDirectory()
+        stringByAppendingPathComponent:
+        @"Library/Private Documents/ywp_cud"];
+}
+
+- (void)logout {
+
+    UIAlertController *alert =
+        [UIAlertController alertControllerWithTitle:@"ログアウト"
+                                            message:
+         @"ログアウトしてゲームを終了しますか？"
+                                     preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"キャンセル"
+                                 style:UIAlertActionStyleCancel
+                               handler:nil]];
+
+    [alert addAction:
+        [UIAlertAction actionWithTitle:@"終了"
+                                 style:UIAlertActionStyleDestructive
+                               handler:^(__unused UIAlertAction *action) {
+
+        exit(0);
+    }]];
+
+    [self presentAlert:alert];
+}
+
+#pragma mark - Menu
 
 - (void)toggleMenu {
 
     self.isOpen = !self.isOpen;
 
-    [self refreshFileStatus];
+    [self refreshUI];
 
     self.panel.hidden = NO;
 
@@ -337,130 +559,6 @@
             self.panel.hidden = YES;
         }
     }];
-}
-
-#pragma mark - View Controller
-
-- (UIViewController *)topViewController:(UIViewController *)controller {
-
-    if (controller.presentedViewController) {
-        return [self topViewController:controller.presentedViewController];
-    }
-
-    if ([controller isKindOfClass:[UINavigationController class]]) {
-        UINavigationController *nav =
-            (UINavigationController *)controller;
-
-        return [self topViewController:nav.visibleViewController];
-    }
-
-    if ([controller isKindOfClass:[UITabBarController class]]) {
-        UITabBarController *tab =
-            (UITabBarController *)controller;
-
-        return [self topViewController:tab.selectedViewController];
-    }
-
-    return controller;
-}
-
-#pragma mark - Logout
-
-- (void)logout {
-
-    UIWindow *window = self.launcher.window;
-
-    UIViewController *root = window.rootViewController;
-    UIViewController *top = [self topViewController:root];
-
-    if (!top) return;
-
-    UIAlertController *alert =
-        [UIAlertController alertControllerWithTitle:@"ログアウト"
-                                            message:
-         @"保存ファイル data00.cud と data01.cud を削除しますか？"
-                                     preferredStyle:UIAlertControllerStyleAlert];
-
-    UIAlertAction *cancel =
-        [UIAlertAction actionWithTitle:@"キャンセル"
-                                 style:UIAlertActionStyleCancel
-                               handler:nil];
-
-    UIAlertAction *confirm =
-        [UIAlertAction actionWithTitle:@"削除して終了"
-                                 style:UIAlertActionStyleDestructive
-                               handler:^(__unused UIAlertAction *action) {
-
-        [self deleteCudFiles];
-    }];
-
-    [alert addAction:cancel];
-    [alert addAction:confirm];
-
-    [top presentViewController:alert animated:YES completion:nil];
-}
-
-- (void)deleteCudFiles {
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-
-    NSString *directory = [self cudDirectory];
-
-    NSArray *files = @[
-        @"data00.cud",
-        @"data01.cud"
-    ];
-
-    NSError *lastError = nil;
-
-    for (NSString *name in files) {
-
-        NSString *path =
-            [directory stringByAppendingPathComponent:name];
-
-        if ([fm fileExistsAtPath:path]) {
-
-            NSError *error = nil;
-
-            BOOL success =
-                [fm removeItemAtPath:path error:&error];
-
-            if (!success) {
-                lastError = error;
-                break;
-            }
-        }
-    }
-
-    [self refreshFileStatus];
-
-    if (lastError) {
-
-        UIAlertController *alert =
-            [UIAlertController alertControllerWithTitle:@"削除エラー"
-                                                message:lastError.localizedDescription
-                                         preferredStyle:UIAlertControllerStyleAlert];
-
-        [alert addAction:
-            [UIAlertAction actionWithTitle:@"OK"
-                                     style:UIAlertActionStyleDefault
-                                   handler:nil]];
-
-        UIViewController *top =
-            [self topViewController:self.launcher.window.rootViewController];
-
-        [top presentViewController:alert animated:YES completion:nil];
-
-        return;
-    }
-
-    exit(0);
-}
-
-#pragma mark - Account Switch
-
-- (void)closeGame {
-    exit(0);
 }
 
 @end
