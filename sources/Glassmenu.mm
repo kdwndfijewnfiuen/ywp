@@ -82,9 +82,7 @@
         }
     }
 
-    NSInteger selected =
-        [defaults integerForKey:@"YWPSelectedSlot"];
-
+    NSInteger selected = [defaults integerForKey:@"YWPSelectedSlot"];
     self.selectedSlot = MAX(0, MIN(selected, 2));
 }
 
@@ -110,6 +108,16 @@
     return [account[@"registered"] boolValue];
 }
 
+- (NSInteger)registeredCount {
+    NSInteger count = 0;
+
+    for (NSInteger i = 0; i < 3; i++) {
+        if ([self isRegistered:i]) count++;
+    }
+
+    return count;
+}
+
 #pragma mark - UI
 
 - (void)buildOn:(UIWindow *)window {
@@ -120,6 +128,7 @@
     self.launcher = [UIButton buttonWithType:UIButtonTypeSystem];
     self.launcher.frame = CGRectMake(18, 180, 56, 56);
     self.launcher.layer.cornerRadius = 28;
+
     self.launcher.backgroundColor =
         [UIColor colorWithRed:0.12 green:0.15 blue:0.22 alpha:0.96];
 
@@ -186,7 +195,8 @@
     [self.panel addSubview:overlay];
 
     UILabel *title =
-        [[UILabel alloc] initWithFrame:CGRectMake(20, 20, panelWidth - 70, 35)];
+        [[UILabel alloc] initWithFrame:
+            CGRectMake(20, 20, panelWidth - 70, 35)];
 
     title.text = @"YWP Account Manager";
     title.textColor = UIColor.whiteColor;
@@ -210,7 +220,8 @@
     [self.panel addSubview:close];
 
     UIView *divider =
-        [[UIView alloc] initWithFrame:CGRectMake(20, 65, panelWidth - 40, 1)];
+        [[UIView alloc] initWithFrame:
+            CGRectMake(20, 65, panelWidth - 40, 1)];
 
     divider.backgroundColor =
         [UIColor colorWithWhite:1 alpha:0.15];
@@ -218,7 +229,7 @@
     [self.panel addSubview:divider];
 
     for (NSInteger i = 0; i < 3; i++) {
-        [self addAccountRow:i y:82];
+        [self addAccountRow:i y:82 + (i * 63)];
     }
 
     UIButton *logout = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -242,14 +253,13 @@
     [self.panel addSubview:logout];
 
     self.statusLabel =
-        [[UILabel alloc] initWithFrame:CGRectMake(15, 350, panelWidth - 30, 40)];
+        [[UILabel alloc] initWithFrame:
+            CGRectMake(15, 350, panelWidth - 30, 40)];
 
     self.statusLabel.textColor =
         [UIColor colorWithWhite:1 alpha:0.65];
 
-    self.statusLabel.font =
-        [UIFont systemFontOfSize:11];
-
+    self.statusLabel.font = [UIFont systemFontOfSize:11];
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
     self.statusLabel.numberOfLines = 2;
 
@@ -282,7 +292,7 @@
     button.contentHorizontalAlignment =
         UIControlContentHorizontalAlignmentLeft;
 
-    button.titleEdgeInsets = UIEdgeInsetsMake(0, 15, 0, 0);
+    button.configuration = nil;
 
     [button setTitleColor:UIColor.whiteColor
                  forState:UIControlStateNormal];
@@ -325,10 +335,14 @@
             registered ? name : @"未登録";
 
         NSString *selected =
-            self.selectedSlot == index && registered ? @"  ● 選択中" : @"";
+            self.selectedSlot == index && registered
+            ? @"  ● 選択中" : @"";
 
         NSString *text = [NSString stringWithFormat:
-            @"  %ld. %@%@", (long)(index + 1), displayName, selected];
+            @"  %ld. %@%@",
+            (long)(index + 1),
+            displayName,
+            selected];
 
         [button setTitle:text forState:UIControlStateNormal];
 
@@ -342,17 +356,6 @@
         @"登録数: %lu / 3    選択中: %ld",
         (unsigned long)[self registeredCount],
         (long)(self.selectedSlot + 1)];
-}
-
-- (NSInteger)registeredCount {
-
-    NSInteger count = 0;
-
-    for (NSInteger i = 0; i < 3; i++) {
-        if ([self isRegistered:i]) count++;
-    }
-
-    return count;
 }
 
 #pragma mark - Account Actions
@@ -500,19 +503,11 @@
 
 #pragma mark - Logout
 
-- (NSString *)cudDirectory {
-
-    return [NSHomeDirectory()
-        stringByAppendingPathComponent:
-        @"Library/Private Documents/ywp_cud"];
-}
-
 - (void)logout {
 
     UIAlertController *alert =
         [UIAlertController alertControllerWithTitle:@"ログアウト"
-                                            message:
-         @"ログアウトしてゲームを終了しますか？"
+                                            message:@"ログアウトしてゲームを終了しますか？"
                                      preferredStyle:UIAlertControllerStyleAlert];
 
     [alert addAction:
@@ -524,7 +519,6 @@
         [UIAlertAction actionWithTitle:@"終了"
                                  style:UIAlertActionStyleDestructive
                                handler:^(__unused UIAlertAction *action) {
-
         exit(0);
     }]];
 
