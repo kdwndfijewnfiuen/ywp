@@ -18,7 +18,6 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew update
           brew install make perl dpkg ldid
 
       - name: Setup Theos
@@ -26,46 +25,39 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
-      - name: Check project files
+      - name: Inspect files
         run: |
-          echo "===== Project ====="
-          pwd
-          find . -maxdepth 3 -type f -print
+          echo "===== ALL FILES ====="
+          find . -type f | sort
 
-          echo "===== Required files ====="
-          test -f Makefile
-          test -f control
+          echo "===== GlassMenu files ====="
+          find . -iname '*glassmenu*' -print
+
+          echo "===== Makefile ====="
+          cat Makefile
+
+      - name: Verify source
+        run: |
           test -f Sources/Tweak.xm
           test -f Sources/GlassMenu.h
           test -f Sources/GlassMenu.mm
-
-      - name: Check Theos
-        run: |
-          echo "THEOS=$THEOS"
-          test -f "$THEOS/makefiles/common.mk"
-          find "$THEOS" -name dm.pl
+          file Sources/GlassMenu.mm
+          wc -l Sources/GlassMenu.mm
 
       - name: Clean
         run: |
           make clean
+          rm -rf .theos/obj
 
       - name: Build
         run: |
-          make package FINALPACKAGE=1
-
-      - name: Check build output
-        if: success()
-        run: |
-          echo "===== Packages ====="
-          find packages -maxdepth 2 -type f -print
-          echo "===== dylib ====="
-          find .theos -name "*.dylib" -print
+          make package FINALPACKAGE=1 V=1
 
       - name: Upload artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: YWP-AccountManager
+          name: YWPAccountManager
           path: |
             packages/*.deb
             .theos/obj/arm64/*.dylib
