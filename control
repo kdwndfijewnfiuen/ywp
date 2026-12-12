@@ -1,0 +1,8 @@
+Package: com.example.ywpaccountmanager
+Name: YWP Account Manager
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Liquid Glass account manager UI prototype.
+Maintainer: Local
+Author: Local
+Section: Tweaks
